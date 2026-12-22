@@ -1,0 +1,54 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: synthforge-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-synthforge}
+      POSTGRES_USER: ${POSTGRES_USER:-synthforge}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-synthforge}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-synthforge} -d ${POSTGRES_DB:-synthforge}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build:
+      context: ./backend
+    container_name: synthforge-backend
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      APP_NAME: SynthForge
+      ENVIRONMENT: production
+      SECRET_KEY: ${SECRET_KEY:-change-this-to-a-strong-random-secret-key-at-least-32-chars}
+      DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-synthforge}:${POSTGRES_PASSWORD:-synthforge}@postgres:5432/${POSTGRES_DB:-synthforge}
+      STORAGE_DIR: /app/storage
+      CORS_ORIGINS: http://localhost:3000,http://127.0.0.1:3000,http://localhost:5173
+      MAX_UPLOAD_MB: 50
+      MAX_WORKERS: 2
+    ports:
+      - "8000:8000"
+    volumes:
+      - sf_storage:/app/storage
+
+  frontend:
+    build:
+      context: ./frontend
+    container_name: synthforge-frontend
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "3000:80"
+
+volumes:
+  pgdata:
+  sf_storage:
